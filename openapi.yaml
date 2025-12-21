@@ -1,0 +1,657 @@
+openapi: 3.0.0
+info:
+  title: Reddit Clone API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+
+    Category:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        name:
+          type: string
+          example: "music"
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "123e4567-e89b-12d3-a456-426614174000"
+        username:
+          type: string
+          example: "evaki"
+        role:
+          type: string
+          example: "user"
+
+    Vote:
+      type: object
+      properties:
+        userId:
+          type: string
+        postId:
+          type: string
+        value:
+          type: integer
+          description: 1 for upvote, -1 for downvote
+
+    Comment:
+      type: object
+      properties:
+        id:
+          type: string
+        body:
+          type: string
+        created:
+          type: string
+          format: date-time
+        author:
+          $ref: '#/components/schemas/User'
+        parentId:
+          type: string
+          nullable: true
+        score:
+          type: integer
+
+    Post:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "86f2fda8-ca21-4e37-9c21-2f50a439519c"
+        title:
+          type: string
+          example: "My first post"
+        type:
+          type: string
+          enum: ["link", "text"]
+        url:
+          type: string
+        text:
+          type: string
+        views:
+          type: integer
+        category:
+          $ref: '#/components/schemas/Category'
+        author:
+          $ref: '#/components/schemas/User'
+        votes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Vote'
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Comment'
+        commentsCount:
+          type: integer
+        created:
+          type: string
+          format: date-time
+        upvotePercentage:
+          type: integer
+        score:
+          type: integer
+        isSaved:
+          type: boolean
+
+    AuthRequest:
+      type: object
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+          example: "admin"
+        password:
+          type: string
+          example: "12345678"
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+
+    CreatePostRequest:
+      type: object
+      required:
+        - title
+        - type
+        - category
+      properties:
+        title:
+          type: string
+        type:
+          type: string
+          enum: ["link", "text"]
+        category:
+          type: string
+          description: "Name of the category"
+          example: "music"
+        text:
+          type: string
+        url:
+          type: string
+
+    CreateCommentRequest:
+      type: object
+      required:
+        - comment
+      properties:
+        comment:
+          type: string
+        parentId:
+          type: string
+          nullable: true
+
+    SuccessMessage:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "success"
+
+    BatchImportPost:
+      type: object
+      properties:
+        title:
+          type: string
+          example: "Imported post"
+        type:
+          type: string
+          enum: ["link", "text"]
+          example: "text"
+        category:
+          type: string
+          example: "news"
+        text:
+          type: string
+          example: "Some content"
+        url:
+          type: string
+          example: "https://example.com"
+        author_username:
+          type: string
+          description: "Existing username to be used as author; if omitted, current user will be used"
+          example: "evaki"
+
+    BatchImportRequest:
+      type: object
+      properties:
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/BatchImportPost'
+
+    BatchImportResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "success"
+        count:
+          type: integer
+          example: 2
+    
+    UserActivity:
+      type: object
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        posts_count:
+          type: integer
+        comments_count:
+          type: integer
+        total_rating:
+          type: integer
+
+    PostAnalytics:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        category_name:
+          type: string
+        author_name:
+          type: string
+        views:
+          type: integer
+        comments_count:
+          type: integer
+        upvotes:
+          type: integer
+        downvotes:
+          type: integer
+
+    UserStatsResult:
+      type: object
+      properties:
+        post_title:
+          type: string
+        post_score:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+paths:
+
+  /api/register:
+    post:
+      summary: Register a new user
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Bad request
+
+  /api/login:
+    post:
+      summary: Login user
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Unauthorized
+
+  /api/posts:
+    get:
+      summary: Get all posts
+      tags: [Posts]
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 20
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: List of posts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Post'
+    post:
+      summary: Create a new post
+      tags: [Posts]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePostRequest'
+      responses:
+        '201':
+          description: Post created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+
+  /api/posts/{category_name}:
+    get:
+      summary: Get posts by category name
+      tags: [Posts]
+      parameters:
+        - in: path
+          name: category_name
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of posts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Post'
+
+  /api/user/{username}:
+    get:
+      summary: Get posts by user
+      tags: [Posts]
+      parameters:
+        - in: path
+          name: username
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of user posts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Post'
+
+  /api/post/{post_id}:
+    get:
+      summary: Get post by ID
+      tags: [Posts]
+      parameters:
+        - in: path
+          name: post_id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Post details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+    delete:
+      summary: Delete a post (author, admin or moderator)
+      description: |
+        Deletes a post. Access rules:
+        - Author of the post can delete own post.
+        - Users with role 'admin' or 'moderator' can delete any post.
+      tags: [Posts]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: post_id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Post deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Post not found
+
+    post:
+      summary: Add comment to post
+      tags: [Comments]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: post_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentRequest'
+      responses:
+        '201':
+          description: Comment added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+
+  /api/post/{post_id}/{comment_id}:
+    delete:
+      summary: Delete a comment (author, admin or moderator)
+      tags: [Comments]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: post_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: comment_id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Comment deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Comment not found
+
+  /api/post/{post_id}/upvote:
+    get:
+      summary: Upvote a post
+      tags: [Voting]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: post_id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated post
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        '401':
+          description: Unauthorized
+
+  /api/post/{post_id}/downvote:
+    get:
+      summary: Downvote a post
+      tags: [Voting]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: post_id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated post
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        '401':
+          description: Unauthorized
+
+  /api/post/{post_id}/unvote:
+    get:
+      summary: Remove vote
+      tags: [Voting]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: post_id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated post
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        '401':
+          description: Unauthorized
+
+  /api/admin/import:
+    post:
+      summary: Batch import posts (admin only)
+      tags: [Admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchImportRequest'
+            example:
+              posts:
+                - title: "Imported post 1"
+                  type: "text"
+                  category: "news"
+                  text: "Content 1"
+                  author_username: "evaki"
+                - title: "Imported post 2"
+                  type: "link"
+                  category: "tech"
+                  url: "https://example.com"
+                  author_username: "admin"
+      responses:
+        '201':
+          description: Import completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchImportResponse'
+        '400':
+          description: Invalid input
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+
+  /api/admin/analytics/users:
+    get:
+      summary: Get user activity stats
+      tags: [Admin]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of user activity stats
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserActivity'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+
+  /api/admin/analytics/posts:
+    get:
+      summary: Get post analytics
+      tags: [Admin]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of post analytics
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PostAnalytics'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+
+  /api/admin/stats/user:
+    get:
+      summary: Get specific user stats
+      tags: [Admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: username
+          required: true
+          schema:
+            type: string
+          description: Username to get stats for
+      responses:
+        '200':
+          description: User stats
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserStatsResult'
+        '400':
+          description: Missing username
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden

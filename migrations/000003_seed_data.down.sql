@@ -1,0 +1,1 @@
+TRUNCATE TABLE saved_posts, sessions, comment_votes, post_votes, comments, posts, categories CASCADE;
